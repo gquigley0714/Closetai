@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Digital Closet | Persistent</title>
+    <style>
+        :root {
+            --primary: #2d3436;
+            --accent: #6c5ce7;
+            --danger: #ff7675;
+            --light: #f9f9f9;
+            --border: #dfe6e9;
+        }
+
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; background: var(--light); color: var(--primary); }
+        
+        header { 
+            grid-column: 1 / -1; 
+            background: white; 
+            padding: 1rem 2rem; 
+            border-bottom: 1px solid var(--border); 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+
+        .container { display: grid; grid-template-columns: 320px 1fr 320px; height: calc(100vh - 70px); }
+
+        /* Sidebar & Closet */
+        .panel { background: white; border-right: 1px solid var(--border); padding: 20px; overflow-y: auto; }
+        .inventory-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-top: 20px; }
+        
+        .item-card { 
+            border: 1px solid var(--border); 
+            border-radius: 12px; 
+            padding: 8px; 
+            text-align: center; 
+            cursor: pointer; 
+            position: relative;
+            background: #fff;
+            transition: all 0.2s ease;
+        }
+        .item-card:hover { border-color: var(--accent); box-shadow: 0 4px 12px rgba(108, 92, 231, 0.1); }
+        .item-card img { width: 100%; height: 100px; object-fit: cover; border-radius: 8px; margin-bottom: 5px; }
+        .delete-btn { 
+            position: absolute; top: 5px; right: 5px; 
+            background: var(--danger); color: white; border: none; 
+            border-radius: 50%; width: 20px; height: 20px; cursor: pointer; font-size: 12px;
+        }
+
+        /* Canvas / Outfit Builder */
+        .builder-space { padding: 40px; display: flex; flex-direction: column; align-items: center; background: #f0f2f5; overflow-y: auto; }
+        .outfit-preview { 
+            width: 350px; min-height: 500px; background: white; border-radius: 24px; 
+            box-shadow: 0 20px 40px rgba(0,0,0,0.08); display: flex; 
+            flex-direction: column; align-items: center; padding: 30px; gap: 15px; 
+        }
+        .slot { 
+            width: 140px; height: 140px; border: 2px dashed #d1d8e0; border-radius: 15px; 
+            display: flex; align-items: center; justify-content: center; 
+            font-size: 0.75rem; color: #a5b1c2; overflow: hidden; background: #fafbfc;
+            cursor: pointer;
+        }
+        .slot img { width: 100%; height: 100%; object-fit: contain; }
+
+        /* Controls */
+        .controls { margin-top: 30px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+        button { background: var(--accent); color: white; border: none; padding: 12px 20px; border-radius: 8px; cursor: pointer; font-weight: 600; transition: opacity 0.2s; }
+        button:hover { opacity: 0.9; }
+        button.secondary { background: var(--primary); }
+        button.clear { background: transparent; color: var(--danger); border: 1px solid var(--danger); padding: 5px 10px; font-size: 12px; }
+        select { padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: white; }
+
+        /* Calendar */
+        .calendar-panel { border-left: 1px solid var(--border); background: white; padding: 20px; overflow-y: auto; }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 15px; border: 1px solid #eee; padding: 5px; }
+        .day { aspect-ratio: 1; border: 1px solid #f1f1f1; font-size: 0.7rem; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .day.has-outfit { background: #f0edff; border-color: var(--accent); font-weight: bold; }
+        .dot { width: 4px; height: 4px; background: var(--accent); border-radius: 50%; margin-top: 2px; }
+
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div>
+        <h2 style="margin:0; color: var(--accent);">WardrobeAI</h2>
+    </div>
+    <div style="display: flex; gap: 10px; align-items: center;">
+        <button class="clear" onclick="clearAllData()">Reset Closet</button>
+        <input type="file" id="imageUpload" class="hidden" accept="image/*">
+        <button onclick="document.getElementById('imageUpload').click()">+ Add Item</button>
+    </div>
+</header>
+
+<div class="container">
+    <section class="panel">
+        <h3 style="margin-top:0;">My Collection</h3>
+        <select id="filterCategory" onchange="renderInventory()" style="width: 100%; margin-bottom: 10px;">
+            <option value="all">Everything</option>
+            <option value="tops">Tops & Outerwear</option>
+            <option value="bottoms">Pants & Jeans</option>
+            <option value="shoes">Footwear</option>
+            <option value="accessories">Accessories</option>
+        </select>
+        <div class="inventory-grid" id="inventory"></div>
+    </section>
+
+    <section class="builder-space">
+        <div class="outfit-preview" id="currentOutfit">
+            <div class="slot" id="slot-tops" onclick="removeItem('tops')">TOP SLOT</div>
+            <div class="slot" id="slot-bottoms" onclick="removeItem('bottoms')">BOTTOM SLOT</div>
+            <div class="slot" id="slot-shoes" onclick="removeItem('shoes')">SHOE SLOT</div>
+            <div class="slot" id="slot-accessories" onclick="removeItem('accessories')">ACC SLOT</div>
+        </div>
+
+        <div class="controls">
+            <select id="stylePref">
+                <option value="casual">Casual Style</option>
+                <option value="street">Streetwear</option>
+                <option value="formal">Semi-Formal</option>
+            </select>
+            <button onclick="autoGenerate()">Auto-Match</button>
+            <button class="secondary" onclick="saveOutfit()">Save & Wear Today</button>
+        </div>
+    </section>
+
+    <section class="calendar-panel">
+        <h3 style="margin-top:0;">Daily Log</h3>
+        <p id="monthDisplay" style="font-size: 0.9rem; color: #666;"></p>
+        <div class="calendar-grid" id="calendar"></div>
+        
+        <div id="outfitDetails" style="margin-top: 20px; font-size: 0.85rem; color: #444;">
+            <p><i>Click a highlighted day to see what you wore.</i></p>
+        </div>
+    </section>
+</div>
+
+<script>
+    // --- DATA PERSISTENCE ---
+    let inventory = JSON.parse(localStorage.getItem('closet_items')) || [];
+    let history = JSON.parse(localStorage.getItem('closet_history')) || {};
+    let currentOutfit = { tops: null, bottoms: null, shoes: null, accessories: null };
+
+    function sync() {
+        localStorage.setItem('closet_items', JSON.stringify(inventory));
+        localStorage.setItem('closet_history', JSON.stringify(history));
+    }
+
+    function clearAllData() {
+        if(confirm("Are you sure? This will delete all uploaded clothes.")) {
+            localStorage.clear();
+            location.reload();
+        }
+    }
+
+    // --- INVENTORY LOGIC ---
+    function renderInventory() {
+        const grid = document.getElementById('inventory');
+        const filter = document.getElementById('filterCategory').value;
+        grid.innerHTML = '';
+
+        const filtered = inventory.filter(i => filter === 'all' || i.type === filter);
+        
+        if(filtered.length === 0) {
+            grid.innerHTML = `<p style="grid-column: 1/-1; color: #999; text-align: center;">No items found. Upload some!</p>`;
+        }
+
+        filtered.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'item-card';
+            card.innerHTML = `
+                <button class="delete-btn" onclick="deleteItem(event, ${item.id})">×</button>
+                <img src="${item.src}">
+                <div style="font-size:11px; font-weight:bold;">${item.name}</div>
+            `;
+            card.onclick = () => selectItem(item);
+            grid.appendChild(card);
+        });
+    }
+
+    function deleteItem(e, id) {
+        e.stopPropagation();
+        inventory = inventory.filter(i => i.id !== id);
+        sync();
+        renderInventory();
+    }
+
+    function selectItem(item) {
+        currentOutfit[item.type] = item;
+        const slot = document.getElementById(`slot-${item.type}`);
+        slot.innerHTML = `<img src="${item.src}">`;
+    }
+
+    function removeItem(type) {
+        currentOutfit[type] = null;
+        document.getElementById(`slot-${type}`).innerText = type.toUpperCase() + " SLOT";
+    }
+
+    // --- UPLOAD ---
+    document.getElementById('imageUpload').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if(!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            const cat = prompt("Category? (tops, bottoms, shoes, accessories)", "tops");
+            const style = prompt("Style tag? (casual, street, formal)", "casual");
+            
+            const newItem = {
+                id: Date.now(),
+                type: cat || 'tops',
+                name: (cat || 'item').toUpperCase(),
+                src: event.target.result,
+                tags: [style || 'casual']
+            };
+            
+            inventory.push(newItem);
+            sync();
+            renderInventory();
+        };
+        reader.readAsDataURL(file);
+    });
+
+    // --- ENGINE ---
+    function autoGenerate() {
+        const style = document.getElementById('stylePref').value;
+        const pool = inventory.filter(i => i.tags.includes(style));
+        
+        ['tops', 'bottoms', 'shoes', 'accessories'].forEach(type => {
+            const options = pool.filter(i => i.type === type);
+            if(options.length > 0) {
+                selectItem(options[Math.floor(Math.random() * options.length)]);
+            }
+        });
+    }
+
+    function saveOutfit() {
+        if(!currentOutfit.tops || !currentOutfit.bottoms) {
+            alert("Please select at least a top and bottom!");
+            return;
+        }
+        const dateKey = new Date().toDateString();
+        history[dateKey] = { ...currentOutfit };
+        sync();
+        renderCalendar();
+        alert("Outfit logged for today!");
+    }
+
+    // --- CALENDAR ---
+    function renderCalendar() {
+        const cal = document.getElementById('calendar');
+        const monthDisp = document.getElementById('monthDisplay');
+        const now = new Date();
+        monthDisp.innerText = now.toLocaleString('default', { month: 'long', year: 'numeric' });
+        
+        cal.innerHTML = '';
+        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+
+        for(let i = 1; i <= daysInMonth; i++) {
+            const dateObj = new Date(now.getFullYear(), now.getMonth(), i);
+            const dateStr = dateObj.toDateString();
+            const hasOutfit = history[dateStr];
+
+            const dayDiv = document.createElement('div');
+            dayDiv.className = 'day' + (hasOutfit ? ' has-outfit' : '');
+            dayDiv.innerHTML = `<span>${i}</span>${hasOutfit ? '<div class="dot"></div>' : ''}`;
+            
+            if(hasOutfit) {
+                dayDiv.onclick = () => showOutfitDetails(dateStr);
+            }
+            cal.appendChild(dayDiv);
+        }
+    }
+
+    function showOutfitDetails(dateStr) {
+        const data = history[dateStr];
+        const detailDiv = document.getElementById('outfitDetails');
+        detailDiv.innerHTML = `<strong>Worn on ${dateStr}:</strong><br>
+            ${data.tops ? '👕 ' + data.tops.name : ''}<br>
+            ${data.bottoms ? '👖 ' + data.bottoms.name : ''}<br>
+            ${data.shoes ? '👟 ' + data.shoes.name : ''}`;
+    }
+
+    // Init
+    renderInventory();
+    renderCalendar();
+</script>
+</body>
+</html>
